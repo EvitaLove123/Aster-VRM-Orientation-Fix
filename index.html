@@ -106,9 +106,13 @@ function makeAdjustedVrm(){
  let offset=12,json=null,chunks=[];
  while(offset+8<=src.length){const length=view.getUint32(offset,true),type=view.getUint32(offset+4,true);const start=offset+8,end=start+length;if(end>src.length)throw new Error('GLB chunk length is invalid.');const bytes=src.slice(start,end);if(type===0x4e4f534a){if(json)throw new Error('GLB contains multiple JSON chunks.');json=JSON.parse(new TextDecoder().decode(bytes).replace(/[\u0000\s]+$/g,''));}else chunks.push({type,bytes});offset=end;}
  if(!json||!Array.isArray(json.scenes)||!Array.isArray(json.nodes))throw new Error('VRM scene structure could not be read.');
- pivot.updateMatrix();const matrix=pivot.matrix.toArray();let wrapped=0;
- for(const sceneDef of json.scenes){if(!Array.isArray(sceneDef.nodes)||sceneDef.nodes.length===0)continue;const roots=sceneDef.nodes.slice();const wrapperIndex=json.nodes.length;json.nodes.push({name:'Aster_Orientation_Adjustment',matrix,children:roots});sceneDef.nodes=[wrapperIndex];wrapped++;}
- if(!wrapped)throw new Error('No scene root nodes were found to apply the adjustment.');
+ pivot.updateMatrix();const adjustment=pivot.matrix.clone();
+ // Serialize edited mesh/bone transforms to their original glTF nodes.
+ for(const object of editedObjects){object.updateMatrix();const association=currentGltf?.parser?.associations?.get(object);const nodeIndex=association?.nodes;if(!Number.isInteger(nodeIndex)||!json.nodes[nodeIndex])continue;const node=json.nodes[nodeIndex];node.matrix=object.matrix.toArray();delete node.translation;delete node.rotation;delete node.scale;}
+ // Apply orientation and scale directly to existing scene roots; do not create a wrapper node.
+ const rootIndices=new Set();for(const sceneDef of json.scenes||[]){for(const index of sceneDef.nodes||[])rootIndices.add(index);}
+ if(!rootIndices.size)throw new Error('No scene root nodes were found to apply the adjustment.');
+ for(const index of rootIndices){const node=json.nodes[index];if(!node)continue;let base;if(node.matrix)base=new THREE.Matrix4().fromArray(node.matrix);else{const t=new THREE.Vector3(...(node.translation||[0,0,0]));const q=new THREE.Quaternion(...(node.rotation||[0,0,0,1]));const sc=new THREE.Vector3(...(node.scale||[1,1,1]));base=new THREE.Matrix4().compose(t,q,sc);}const combined=adjustment.clone().multiply(base);node.matrix=combined.toArray();delete node.translation;delete node.rotation;delete node.scale;}
  const encoder=new TextEncoder();let jsonBytes=encoder.encode(JSON.stringify(json));const paddedJsonLength=Math.ceil(jsonBytes.length/4)*4;const paddedJson=new Uint8Array(paddedJsonLength);paddedJson.fill(0x20);paddedJson.set(jsonBytes);
  const totalLength=12+8+paddedJson.length+chunks.reduce((n,c)=>n+8+c.bytes.length,0);const out=new Uint8Array(totalLength);const outView=new DataView(out.buffer);outView.setUint32(0,0x46546c67,true);outView.setUint32(4,2,true);outView.setUint32(8,totalLength,true);let p=12;outView.setUint32(p,paddedJson.length,true);outView.setUint32(p+4,0x4e4f534a,true);out.set(paddedJson,p+8);p+=8+paddedJson.length;
  for(const chunk of chunks){outView.setUint32(p,chunk.bytes.length,true);outView.setUint32(p+4,chunk.type,true);out.set(chunk.bytes,p+8);p+=8+chunk.bytes.length;}
