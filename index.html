@@ -116,8 +116,8 @@ let currentVrm=null, currentGltf=null, originalBuffer=null, originalFileName="av
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(stage);resize();
 function render(){requestAnimationFrame(render);if(drag){}camera.position.set(Math.sin(viewYaw)*zoom,1.35+viewPitch,Math.cos(viewYaw)*zoom);camera.lookAt(0,1,0);renderer.render(scene,camera)}render();
-renderer.domElement.addEventListener('pointerdown',e=>{drag=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)});
-renderer.domElement.addEventListener('pointermove',e=>{if(!drag)return;viewYaw-=(e.clientX-lastX)*.008;viewPitch=Math.max(-1.1,Math.min(1.1,viewPitch+(e.clientY-lastY)*.006));lastX=e.clientX;lastY=e.clientY});
+renderer.domElement.addEventListener('pointerdown',e=>{if(transformControls.dragging)return;drag=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(!drag||transformControls.dragging)return;viewYaw-=(e.clientX-lastX)*.008;viewPitch=Math.max(-1.1,Math.min(1.1,viewPitch+(e.clientY-lastY)*.006));lastX=e.clientX;lastY=e.clientY});
 renderer.domElement.addEventListener('pointerup',()=>drag=false);renderer.domElement.addEventListener('pointercancel',()=>drag=false);
 renderer.domElement.addEventListener('wheel',e=>{zoom=Math.max(1.2,Math.min(12,zoom+e.deltaY*.004))},{passive:true});
 function setStatus(msg,kind=''){status.textContent=msg;status.className='status '+kind}
